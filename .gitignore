@@ -1,3 +1,4 @@
 evals/results.jsonl
 *.tmp
 .DS_Store
+__pycache__/

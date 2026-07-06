@@ -72,6 +72,8 @@ case "$cmd" in
     [ "$np" -lt "$npl" ] || stop "no repository progress for $np consecutive iterations"
 
     if [ "$rc" != "0" ]; then
+      # NOTE: single signature slot — alternating check-fail / verify-fail sources
+      # reset each other's streak; max_iterations remains the backstop for that case.
       sig="$(tail -n 30 "$outf" 2>/dev/null | content_hash)"
       fs="$(state_get fail_streak)"; fs="${fs:-0}"
       if [ "$sig" = "$(state_get fail_sig)" ]; then fs=$((fs + 1)); else fs=1; fi

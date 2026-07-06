@@ -3,10 +3,13 @@
 HARNESS_BIN := .harness/bin
 ARGS ?=
 
-.PHONY: check loop agent roles doctor snapshot loop-status
+.PHONY: check verify loop agent roles doctor snapshot loop-status
 
 check: ## run all verification (lint/type/test)
 	@HARNESS_IN_MAKE=1 $(HARNESS_BIN)/check.sh
+
+verify: ## independent adversarial verification (ARGS="--runner codex")
+	@$(HARNESS_BIN)/run-agent.sh --role verifier $(ARGS)
 
 loop: ## run the agent loop (ARGS="--runner codex --max-iter 5")
 	@$(HARNESS_BIN)/loop.sh $(ARGS)

@@ -49,10 +49,11 @@ git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1 \
   || warn "target is not a git repository — loop/snapshot won't work until 'git init'"
 
 H="$TARGET/.harness"
-mkdir -p "$H/bin" "$H/prompts" "$H/agents" "$H/out" "$H/logs" "$H/state" "$TARGET/.claude/commands"
+mkdir -p "$H/bin" "$H/prompts/core" "$H/agents" "$H/out" "$H/logs" "$H/state" "$TARGET/.claude/commands"
 
 # 1) scripts — harness-owned, always refreshed
-for f in "$TOOLKIT_DIR"/bin/*.sh; do
+for f in "$TOOLKIT_DIR"/bin/*; do
+  [ -f "$f" ] || continue   # skip directories (e.g. __pycache__)
   base="$(basename "$f")"
   dest="$H/bin/$base"
   rm -f "$dest"
@@ -96,6 +97,9 @@ install_once "$T/.harness/BLOCKERS.md"  "$H/BLOCKERS.md"  never
 for p in "$T"/.harness/prompts/*.md; do
   install_once "$p" "$H/prompts/$(basename "$p")"
 done
+for p in "$T"/.harness/prompts/core/*.md; do
+  install_once "$p" "$H/prompts/core/$(basename "$p")"
+done
 for a in "$T"/.harness/agents/*.md; do
   install_once "$a" "$H/agents/$(basename "$a")"
 done
@@ -123,7 +127,12 @@ fi
 
 # 6) .gitignore hygiene
 ensure_line() {
-  grep -qxF "$1" "$TARGET/.gitignore" 2>/dev/null || printf '%s\n' "$1" >> "$TARGET/.gitignore"
+  grep -qxF "$1" "$TARGET/.gitignore" 2>/dev/null && return 0
+  # if the existing file lacks a trailing newline, appending would merge lines
+  if [ -s "$TARGET/.gitignore" ] && [ -n "$(tail -c 1 "$TARGET/.gitignore" 2>/dev/null)" ]; then
+    printf '\n' >> "$TARGET/.gitignore"
+  fi
+  printf '%s\n' "$1" >> "$TARGET/.gitignore"
 }
 ensure_line ".harness/logs/"
 ensure_line ".harness/state/"

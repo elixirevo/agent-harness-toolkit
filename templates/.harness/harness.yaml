@@ -1,9 +1,11 @@
 # Harness config — flat "key: value" only (parsed with sed; no nesting, no lists)
 
-# default agent runner: claude | codex | fake
+# default agent runner: claude | codex | native | fake | 아래에 정의한 프로파일명
 runner: claude
 
-# extra CLI args per runner.
+# extra CLI args per runner. 주의: 단순 공백 분할로 전달되므로 따옴표로 묶은
+# 공백 포함 인자(예: --flag 'two words')는 표현 불가 — 그런 설정은 러너의
+# 설정 파일(~/.codex/config.toml 등)에서 하세요.
 # claude 무인 루프(승인 프롬프트 없이)를 원하면 아래로 교체하되, 반드시 격리된
 # 브랜치/샌드박스에서만: claude_args: "--dangerously-skip-permissions"
 claude_args: "--permission-mode acceptEdits"
@@ -13,12 +15,16 @@ codex_args: "--full-auto --skip-git-repo-check"
 max_iterations: 20
 no_progress_limit: 3       # stop after N iterations with no non-.harness file change
 same_failure_limit: 3      # stop after N identical check failures in a row
-done_condition: check+todo # check | check+todo
+done_condition: check+todo # check | check+todo | check+verify | check+todo+verify
+                           # *verify = 독립 verifier 역할이 VERDICT: PASS를 내야 종료
 
 # delegation (sub-agents via run-agent.sh --role, roles in .harness/agents/)
 agents_enabled: true       # false = --role 스폰 자체를 거부 (기계적 차단)
 agent_max_depth: 1         # 스폰 깊이 상한: 1 = 대화형 세션만 위임 가능, 루프 회차 에이전트는 불가
 agent_max_spawns: 10       # 최근 1시간당 role 스폰 허용 횟수 (비용 폭주 방지)
+
+# prompt assembly
+core_prompt: true          # prompts/core/norms.md를 모든 스폰 프롬프트 앞에 주입
 
 # timeouts (seconds)
 agent_timeout: 1800
@@ -26,3 +32,17 @@ stop_gate_timeout: 180
 
 # Claude Code Stop hook gate: block ending a turn while check fails on a dirty tree
 stop_gate: true
+
+# --- local LLM: runner profiles — make agent ARGS="--runner <이름>" ----------
+# runner_local_base: codex
+# runner_local_args: "--oss -m gpt-oss:20b --full-auto --skip-git-repo-check"
+# runner_proxy_base: claude
+# runner_proxy_args: "--permission-mode acceptEdits"
+# runner_proxy_env: "ANTHROPIC_BASE_URL=http://localhost:4000"  # KEY=VALUE, 값에 공백 불가
+
+# --- local LLM: native runner (OpenAI 호환 엔드포인트 직결, tool-calling 지원 모델 필요) ---
+# native_base_url: http://localhost:11434/v1
+# native_model: qwen2.5-coder:14b
+# native_max_turns: 40
+# native_request_timeout: 300
+# native_api_key:

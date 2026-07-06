@@ -81,6 +81,23 @@ command -v codex >/dev/null 2>&1 \
   && pass "codex CLI: $(command -v codex)" \
   || note "codex CLI not found (runner 'codex' unavailable)"
 
+# local LLM endpoints (info-level)
+if command -v curl >/dev/null 2>&1; then
+  if curl -sf -m 2 http://localhost:11434/api/tags >/dev/null 2>&1; then
+    pass "ollama serving at localhost:11434"
+  fi
+  NBASE="$(cfg native_base_url '')"
+  if [ -n "$NBASE" ]; then
+    if curl -sf -m 2 "${NBASE%/}/models" >/dev/null 2>&1; then
+      pass "native endpoint reachable: $NBASE (model: $(cfg native_model '(unset)'))"
+    else
+      note "native_base_url set ($NBASE) but endpoint not reachable — is the local server running?"
+    fi
+  fi
+fi
+[ -f "$HARNESS_DIR/prompts/core/norms.md" ] \
+  || note "missing .harness/prompts/core/norms.md — core prompt injection disabled (rerun install.sh)"
+
 # environment quality
 command -v python3 >/dev/null 2>&1 \
   || note "python3 not found — JSON escaping in stop-gate degrades"

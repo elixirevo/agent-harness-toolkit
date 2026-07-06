@@ -2,10 +2,15 @@
 # Harness eval runner: for each task — sandbox → git init → install harness →
 # run agent (single or loop mode) → grade → report.
 #
-#   evals/run-evals.sh [--runner claude|codex|fake] [--task NAME] [--keep]
+#   evals/run-evals.sh [--runner NAME] [--task NAME] [--keep]
 #
 # Grading is deterministic (each task's grade.sh), so results are comparable
 # across harness/prompt changes. Results append to evals/results.jsonl.
+#
+# Local-LLM benchmarking: put profile/native keys in a yaml file and export
+# HARNESS_EVAL_CONFIG=<file> — it is prepended to each sandbox's harness.yaml
+# (first match wins, so these keys override the template), e.g.:
+#   HARNESS_EVAL_CONFIG=local.yaml evals/run-evals.sh --runner local
 set -uo pipefail
 
 EVALS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -42,6 +47,7 @@ for task_dir in "$EVALS_DIR"/tasks/*/; do
 
   mode="$(conf "$task_dir" mode single)"
   max_iter="$(conf "$task_dir" max_iter 5)"
+  loop_args="$(conf "$task_dir" loop_args "")"
 
   sandbox="$(mktemp -d "${TMPDIR:-/tmp}/harness-eval-$name.XXXXXX")"
   echo ""
@@ -58,6 +64,11 @@ for task_dir in "$EVALS_DIR"/tasks/*/; do
   )
 
   "$TOOLKIT_DIR/install.sh" "$sandbox" >/dev/null
+  if [ -n "${HARNESS_EVAL_CONFIG:-}" ] && [ -f "$HARNESS_EVAL_CONFIG" ]; then
+    { cat "$HARNESS_EVAL_CONFIG"; printf '\n'; cat "$sandbox/.harness/harness.yaml"; } \
+      > "$sandbox/.harness/harness.yaml.tmp"
+    mv "$sandbox/.harness/harness.yaml.tmp" "$sandbox/.harness/harness.yaml"
+  fi
   if [ -f "$task_dir/check.local.sh" ]; then
     cp "$task_dir/check.local.sh" "$sandbox/.harness/check.local.sh"
     chmod +x "$sandbox/.harness/check.local.sh"
@@ -70,7 +81,8 @@ for task_dir in "$EVALS_DIR"/tasks/*/; do
     (
       cd "$sandbox"
       git switch -qc work 2>/dev/null || git checkout -qb work
-      .harness/bin/loop.sh --runner "$RUNNER" --max-iter "$max_iter"
+      # shellcheck disable=SC2086
+      .harness/bin/loop.sh --runner "$RUNNER" --max-iter "$max_iter" $loop_args
     ) || agent_rc=$?
   else
     (
@@ -101,6 +113,15 @@ for task_dir in "$EVALS_DIR"/tasks/*/; do
   fi
 done
 
+if [ "$TOTAL" = 0 ]; then
+  if [ -n "$ONLY" ]; then
+    echo "no task matched '--task $ONLY' — available:" >&2
+    ls "$EVALS_DIR/tasks" >&2
+  else
+    echo "no tasks found under evals/tasks/" >&2
+  fi
+  exit 1
+fi
 echo ""
 echo "──────────────────────────────────────────────"
 printf "%b" "$SUMMARY"

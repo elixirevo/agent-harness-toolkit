@@ -1,8 +1,12 @@
 # Agent Harness Toolkit
 
-Claude Code / Codex / Antigravity 어디서든 동작하는 **설치형 에이전트 하네스**.
-레포에 한 번 설치하면 에이전트가 스스로 검증하고, 상태를 파일로 남기고,
-무인 루프로 백로그를 소진할 수 있는 작업 환경이 만들어진다.
+Claude Code / Codex / Antigravity / **로컬 LLM** 어디서든 동작하는 **설치형
+에이전트 하네스**. 레포에 한 번 설치하면 에이전트가 스스로 검증하고, 상태를
+파일로 남기고, 무인 루프로 백로그를 소진하고, 독립 verifier가 완료를 판정하는
+작업 환경이 만들어진다.
+
+> 도구별 상세 사용법: **[docs/usage-by-tool.md](docs/usage-by-tool.md)**
+> (Claude Code · Codex · Antigravity · 로컬 LLM 3가지 방법)
 
 설계 원칙:
 
@@ -39,11 +43,12 @@ cd ~/dev/project/my-repo && make doctor   # 상태 진단
 | `AGENTS.md` | 에이전트 지침 원본 (Codex/Antigravity가 직접 읽음) | 사용자 |
 | `CLAUDE.md` | `@AGENTS.md` import (Claude Code 연결) | 사용자 |
 | `Makefile` + `harness.mk` | `make check/loop/agent/doctor/...` 진입점 | 하네스 |
-| `.harness/bin/` | check, loop, guard, run-agent, snapshot, doctor, stop-gate | 하네스 |
-| `.harness/harness.yaml` | 러너, 반복 상한, 게이트 등 선언적 설정 | 사용자 |
+| `.harness/bin/` | check, loop, guard, run-agent, native_agent.py, snapshot, doctor, stop-gate | 하네스 |
+| `.harness/harness.yaml` | 러너·프로파일, 반복 상한, 게이트 등 선언적 설정 | 사용자 |
 | `.harness/TODO.md` `PROGRESS.md` `BLOCKERS.md` | 루프 상태 파일 | 에이전트/사용자 |
 | `.harness/prompts/` | loop / implement 프롬프트 | 사용자 |
-| `.harness/agents/` | 위임 가능한 서브에이전트 역할 정의 (reviewer, explorer, …) | 사용자 |
+| `.harness/prompts/core/` | 공통 작업 규범(norms) + native 시스템 프롬프트 | 사용자 |
+| `.harness/agents/` | 서브에이전트 역할 정의 (explorer, reviewer, verifier, …) | 사용자 |
 | `.harness/out/` | 서브에이전트 산출물 (gitignored) | 자동 |
 | `.claude/settings.json` | 권한 allowlist + Stop 훅 (check 실패 시 턴 종료 차단) | 사용자 |
 | `.claude/commands/loop-status.md` | `/loop-status` 슬래시 커맨드 | 하네스 |
@@ -53,10 +58,13 @@ cd ~/dev/project/my-repo && make doctor   # 상태 진단
 
 ```bash
 make check                                     # 전체 검증 — 에이전트 완료 판정의 기준
+make verify                                    # 독립 verifier의 적대적 검증 → VERDICT
 make agent ARGS="--prompt-file task.md"        # 단발 실행 (기본 러너는 harness.yaml)
 make agent ARGS="--runner codex --role reviewer"  # 교차 리뷰 (Codex가 독립 리뷰)
+make agent ARGS="--runner native --prompt '...'"  # 로컬 LLM 직결 (native_* 설정)
 make roles                                     # 위임 가능한 역할 목록
 make loop  ARGS="--max-iter 10"                # TODO 소진 루프 (작업 브랜치에서)
+make loop  ARGS="--done check+todo+verify"     # verifier가 PASS해야 종료되는 루프
 make loop-status                               # 루프 상태 / 남은 TODO / 블로커
 make doctor                                    # 하네스 자가진단
 ```
@@ -77,7 +85,12 @@ make loop                       # 3. 실행
 
 한 회차 = **에이전트 실행 → 체크포인트 커밋 → check → 판정**. 종료 조건:
 
-- **완료**: check 통과 + TODO에 미완료 없음 (`done_condition: check`로 완화 가능)
+- **완료**: check 통과 + TODO에 미완료 없음 (`done_condition`으로 조절:
+  `check` / `check+todo` / `check+verify` / `check+todo+verify`)
+- **verify 게이트** (`*verify` 모드): 완료 직전에 독립 verifier 역할을 스폰해
+  `VERDICT: PASS`여야 종료. FAIL이면 발견 사항이 다음 회차 프롬프트에 주입되어
+  루프가 계속되고, PARTIAL(환경 한계)이면 사람 호출로 중단. "구현자(LLM)의
+  테스트가 통과한다"와 "실제로 동작한다" 사이의 간극을 메우는 장치다.
 - **중단(사람 호출)**: 에이전트가 BLOCKERS.md에 기록 / 진전 없음 `no_progress_limit`회 /
   동일 실패 `same_failure_limit`회 / `max_iterations` 도달 → BLOCKERS.md에 사유 기록됨
 
@@ -101,9 +114,15 @@ cat .harness/out/explorer.md    # 산출물은 항상 여기 — 오케스트레
 
 역할 정의는 `.harness/agents/<역할>.md` — frontmatter(runner/enabled/timeout/output/
 claude_args/codex_args) + 본문(역할 프롬프트). 산출물 경로 지시는 run-agent가 자동
-주입하므로 본문에 쓸 필요 없다. 기본 제공: `reviewer`(독립 코드리뷰), `explorer`(읽기
-전용 탐색). AGENTS.md의 Delegation 절이 "언제 위임할지"를 안내하므로 Claude Code /
-Codex / Antigravity 모두 별도 설정 없이 `make agent ARGS="--role ..."`로 위임할 수 있다.
+주입하므로 본문에 쓸 필요 없다. 기본 제공 3종: `explorer`(읽기 전용 탐색),
+`reviewer`(독립 코드리뷰, `FINDINGS: <n>` 계약), `verifier`(적대적 검증,
+`VERDICT: PASS|FAIL|PARTIAL` 계약 — 루프 verify 게이트가 이 라인을 파싱).
+모든 스폰 프롬프트 앞에는 공통 작업 규범(`.harness/prompts/core/norms.md`)이
+주입된다(`core_prompt: false`로 끔; native 러너는 규범을 시스템 프롬프트로 받으므로
+이 토글과 무관). 역할 frontmatter의 `claude_args`/`codex_args`는 프로파일·전역
+args를 **대체**한다(병합 아님). AGENTS.md의 Delegation 절이 "언제 위임할지"를
+안내하므로 Claude Code / Codex / Antigravity 모두 별도 설정 없이
+`make agent ARGS="--role ..."`로 위임할 수 있다.
 
 **기계적 게이트** (지침이 아니라 스크립트가 차단 — 도구가 무엇이든 우회 불가):
 
@@ -126,16 +145,19 @@ Codex / Antigravity 모두 별도 설정 없이 `make agent ARGS="--role ..."`�
 
 | 키 | 기본값 | 의미 |
 |---|---|---|
-| `runner` | `claude` | 기본 러너 (claude/codex/fake) |
+| `runner` | `claude` | 기본 러너 (claude/codex/native/fake/프로파일명) |
 | `claude_args` / `codex_args` | acceptEdits / full-auto | 러너별 추가 플래그 |
 | `max_iterations` | 20 | 루프 반복 상한 |
 | `no_progress_limit` | 3 | `.harness/` 외 파일 변화 없는 회차 허용치 |
 | `same_failure_limit` | 3 | 동일 check 실패 반복 허용치 |
-| `done_condition` | `check+todo` | 종료 조건 (`check` = 통과 즉시 종료) |
+| `done_condition` | `check+todo` | 종료 조건 (`check`/`check+todo`/`check+verify`/`check+todo+verify`) |
 | `agents_enabled` | `true` | 서브에이전트 위임(`--role`) 허용 여부 |
 | `agent_max_depth` | 1 | 스폰 깊이 상한 (1 = 스폰된 에이전트는 재위임 불가) |
-| `agent_max_spawns` | 10 | 최근 1시간당 role 스폰 상한 |
+| `agent_max_spawns` | 10 | 최근 1시간당 role 스폰 상한 (루프의 verify 스폰은 면제) |
+| `core_prompt` | `true` | 공통 작업 규범(prompts/core/norms.md) 프롬프트 주입 |
 | `agent_timeout` | 1800 | 회차당 에이전트 타임아웃(초) |
+| `runner_<이름>_base/_args/_env` | — | 러너 프로파일 (로컬 LLM 연결, [사용법](docs/usage-by-tool.md)) |
+| `native_base_url` 등 `native_*` | — | native 러너: OpenAI 호환 엔드포인트 직결 |
 | `stop_gate` | `true` | Claude Code Stop 훅 게이트 on/off |
 
 ## Evals — 하네스 자체의 개선 측정
@@ -143,13 +165,16 @@ Codex / Antigravity 모두 별도 설정 없이 `make agent ARGS="--role ..."`�
 프롬프트/설정을 바꿨을 때 감이 아니라 수치로 판단하기 위한 대표 태스크:
 
 ```bash
-evals/run-evals.sh --runner claude          # 전체 (01 버그수정, 02 기능구현, 03 루프백로그)
+evals/run-evals.sh --runner claude          # 전체 (01 버그수정 / 02 기능구현 / 03 루프백로그 / 04 verify게이트)
 evals/run-evals.sh --task 01-fix-bug --keep # 하나만, 샌드박스 보존
+HARNESS_EVAL_CONFIG=local.yaml evals/run-evals.sh --runner local   # 로컬 모델 벤치마크
 ```
 
 각 태스크는 임시 샌드박스에 git init + 하네스 설치 후 에이전트를 돌리고, 결정적
 `grade.sh`로 채점한다 (테스트 파일 변조 감지 포함). 결과는 `evals/results.jsonl`에
-누적된다. 새 태스크 추가: `evals/tasks/<name>/{task.conf,spec.md,files/,grade.sh}`.
+누적된다. 새 태스크 추가: `evals/tasks/<name>/{task.conf,files/,grade.sh}` +
+single 모드는 `spec.md`(과제 프롬프트), loop 모드는 `TODO.md`(백로그 시드);
+`task.conf`의 `loop_args=`로 루프 플래그(예: `--done check+todo+verify`)를 넘긴다.
 
 ## fake 러너
 
