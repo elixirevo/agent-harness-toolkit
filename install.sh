@@ -49,7 +49,7 @@ git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1 \
   || warn "target is not a git repository — loop/snapshot won't work until 'git init'"
 
 H="$TARGET/.harness"
-mkdir -p "$H/bin" "$H/prompts" "$H/logs" "$H/state" "$TARGET/.claude/commands"
+mkdir -p "$H/bin" "$H/prompts" "$H/agents" "$H/out" "$H/logs" "$H/state" "$TARGET/.claude/commands"
 
 # 1) scripts — harness-owned, always refreshed
 for f in "$TOOLKIT_DIR"/bin/*.sh; do
@@ -96,6 +96,9 @@ install_once "$T/.harness/BLOCKERS.md"  "$H/BLOCKERS.md"  never
 for p in "$T"/.harness/prompts/*.md; do
   install_once "$p" "$H/prompts/$(basename "$p")"
 done
+for a in "$T"/.harness/agents/*.md; do
+  install_once "$a" "$H/agents/$(basename "$a")"
+done
 install_once "$T/.claude/commands/loop-status.md" "$TARGET/.claude/commands/loop-status.md"
 
 [ -n "$CREATED" ] && ok "created:$CREATED"
@@ -124,7 +127,8 @@ ensure_line() {
 }
 ensure_line ".harness/logs/"
 ensure_line ".harness/state/"
-ok ".gitignore covers .harness/logs/ and .harness/state/"
+ensure_line ".harness/out/"
+ok ".gitignore covers .harness/logs/, state/ and out/"
 
 printf '%s\n' "$VERSION" > "$H/.version"
 

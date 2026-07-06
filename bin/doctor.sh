@@ -63,6 +63,16 @@ for f in TODO.md PROGRESS.md BLOCKERS.md prompts/loop.md; do
   [ -f "$HARNESS_DIR/$f" ] || note "missing .harness/$f — loop mode needs it (reinstall)"
 done
 
+# delegation
+if ls "$HARNESS_DIR"/agents/*.md >/dev/null 2>&1; then
+  NROLES="$(ls "$HARNESS_DIR"/agents/*.md 2>/dev/null | wc -l | tr -d ' ')"
+  pass "delegation: $NROLES role(s), agents_enabled=$(cfg agents_enabled true), max_depth=$(cfg agent_max_depth 1), max_spawns/h=$(cfg agent_max_spawns 10)"
+else
+  note "no roles in .harness/agents/ — delegation unavailable (rerun install.sh)"
+fi
+grep -q '\.harness/out' "$REPO_ROOT/.gitignore" 2>/dev/null \
+  || note ".gitignore missing .harness/out/ — role deliverables would get committed by loop snapshots (rerun install.sh)"
+
 # runners
 command -v claude >/dev/null 2>&1 \
   && pass "claude CLI: $(command -v claude)" \

@@ -3,7 +3,7 @@
 HARNESS_BIN := .harness/bin
 ARGS ?=
 
-.PHONY: check loop agent doctor snapshot loop-status
+.PHONY: check loop agent roles doctor snapshot loop-status
 
 check: ## run all verification (lint/type/test)
 	@HARNESS_IN_MAKE=1 $(HARNESS_BIN)/check.sh
@@ -11,8 +11,11 @@ check: ## run all verification (lint/type/test)
 loop: ## run the agent loop (ARGS="--runner codex --max-iter 5")
 	@$(HARNESS_BIN)/loop.sh $(ARGS)
 
-agent: ## one-shot agent run (ARGS="--prompt-file task.md")
+agent: ## one-shot agent run (ARGS="--prompt-file task.md" / "--role reviewer")
 	@$(HARNESS_BIN)/run-agent.sh $(ARGS)
+
+roles: ## list delegable sub-agent roles
+	@$(HARNESS_BIN)/run-agent.sh --list-roles
 
 doctor: ## diagnose harness health
 	@$(HARNESS_BIN)/doctor.sh

@@ -15,6 +15,11 @@ no_progress_limit: 3       # stop after N iterations with no non-.harness file c
 same_failure_limit: 3      # stop after N identical check failures in a row
 done_condition: check+todo # check | check+todo
 
+# delegation (sub-agents via run-agent.sh --role, roles in .harness/agents/)
+agents_enabled: true       # false = --role 스폰 자체를 거부 (기계적 차단)
+agent_max_depth: 1         # 스폰 깊이 상한: 1 = 대화형 세션만 위임 가능, 루프 회차 에이전트는 불가
+agent_max_spawns: 10       # 최근 1시간당 role 스폰 허용 횟수 (비용 폭주 방지)
+
 # timeouts (seconds)
 agent_timeout: 1800
 stop_gate_timeout: 180

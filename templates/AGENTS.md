@@ -27,6 +27,19 @@ check가 실패한 상태로 작업을 끝내지 않는다.
 - 새 API 엔드포인트는 `src/api/users.ts`를 모범 예시로 참고
 -->
 
+## Delegation (sub-agents)
+
+큰 컨텍스트를 소모하는 작업은 서브에이전트로 위임할 수 있다:
+
+- 역할 목록: `make roles` (정의: `.harness/agents/<역할>.md`)
+- 실행: `make agent ARGS="--role explorer --prompt '질문...'"`
+  → 산출물은 `.harness/out/<역할>.md` — **그 파일만 읽으면 된다.**
+- **위임하라**: 10개 이상 파일을 읽어야 하는 탐색(explorer), 구현 완료 후 독립 리뷰(reviewer).
+- **위임하지 마라**: 파일 1~2개의 단순 수정, 이미 답을 아는 질문.
+- 하네스가 기계적으로 차단하는 것: 중첩 스폰 깊이(`agent_max_depth`), 시간당
+  스폰 횟수(`agent_max_spawns`), 전역 비활성화(`agents_enabled`). 스폰이 거부되면
+  거부 메시지의 지시대로 **직접 수행**한다.
+
 ## Harness contract
 
 이 레포에는 에이전트 하네스가 설치되어 있다:
