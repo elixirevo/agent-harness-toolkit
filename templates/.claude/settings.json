@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(make check)",
+      "Bash(make doctor)",
+      "Bash(make loop-status)",
+      "Bash(.harness/bin/check.sh:*)",
+      "Bash(.harness/bin/guard.sh:*)",
+      "Bash(.harness/bin/doctor.sh:*)",
+      "Bash(.harness/bin/snapshot.sh:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.harness/bin/stop-gate.sh",
+            "timeout": 240
+          }
+        ]
+      }
+    ]
+  }
+}

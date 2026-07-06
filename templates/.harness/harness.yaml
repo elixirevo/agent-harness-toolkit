@@ -1,0 +1,23 @@
+# Harness config — flat "key: value" only (parsed with sed; no nesting, no lists)
+
+# default agent runner: claude | codex | fake
+runner: claude
+
+# extra CLI args per runner.
+# claude 무인 루프(승인 프롬프트 없이)를 원하면 아래로 교체하되, 반드시 격리된
+# 브랜치/샌드박스에서만: claude_args: "--dangerously-skip-permissions"
+claude_args: "--permission-mode acceptEdits"
+codex_args: "--full-auto --skip-git-repo-check"
+
+# loop
+max_iterations: 20
+no_progress_limit: 3       # stop after N iterations with no non-.harness file change
+same_failure_limit: 3      # stop after N identical check failures in a row
+done_condition: check+todo # check | check+todo
+
+# timeouts (seconds)
+agent_timeout: 1800
+stop_gate_timeout: 180
+
+# Claude Code Stop hook gate: block ending a turn while check fails on a dirty tree
+stop_gate: true
